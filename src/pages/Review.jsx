@@ -35,6 +35,7 @@ const Review = () => {
     sgst: '',
     igst: '',
     vendorGstin: '',
+    taxSlab: '',
     tags: [],
     dueDate: '',
     paymentStatus: 'unpaid'
@@ -63,6 +64,7 @@ const Review = () => {
         sgst: extractedData.sgst?.value || '',
         igst: extractedData.igst?.value || '',
         vendorGstin: extractedData.vendorGstin?.value || '',
+        taxSlab: extractedData.taxSlab?.value || '',
       }));
     } else {
       navigate('/');
@@ -238,6 +240,10 @@ const Review = () => {
               <div className="form-group" style={{ marginTop: '16px' }}>
                 <label className="form-label">Vendor GSTIN <ConfidenceIcon score={extractedData.vendorGstin?.confidence} /></label>
                 <input type="text" className="form-control" value={formData.vendorGstin} onChange={(e) => handleChange('vendorGstin', e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Tax Slab <ConfidenceIcon score={extractedData.taxSlab?.confidence} /></label>
+                <input type="text" className="form-control" placeholder="e.g. 18% or Mixed" value={formData.taxSlab} onChange={(e) => handleChange('taxSlab', e.target.value)} />
               </div>
               <div className="form-group">
                 <label className="form-label">Taxable Amount <ConfidenceIcon score={extractedData.taxableAmount?.confidence} /></label>

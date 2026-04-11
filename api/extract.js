@@ -97,13 +97,14 @@ export default async function handler(req, res) {
     const filePart = { inlineData: { data: fileBuffer, mimeType } };
 
     const prompt = `Extract Indian bill/invoice data from this image as a raw JSON object. No markdown. Schema:
-{"documentType":{"value":"Tax Invoice|Credit Note|Debit Note|Receipt|Other","confidence":"High|Medium|Low"},"vendorName":{"value":"","confidence":""},"billNumber":{"value":"","confidence":""},"linkedInvoiceNumber":{"value":"","confidence":""},"date":{"value":"YYYY-MM-DD","confidence":""},"totalAmount":{"value":"positive numeric only","confidence":""},"taxableAmount":{"value":"numeric before tax","confidence":""},"cgst":{"value":"","confidence":""},"sgst":{"value":"","confidence":""},"igst":{"value":"","confidence":""},"vendorGstin":{"value":"","confidence":""},"rawText":""}
+{"documentType":{"value":"Tax Invoice|Credit Note|Debit Note|Receipt|Other","confidence":"High|Medium|Low"},"vendorName":{"value":"","confidence":""},"billNumber":{"value":"","confidence":""},"linkedInvoiceNumber":{"value":"","confidence":""},"date":{"value":"YYYY-MM-DD","confidence":""},"totalAmount":{"value":"positive numeric only","confidence":""},"taxSlab":{"value":"0, 5, 12, 18, 28, or Mixed","confidence":""},"taxableAmount":{"value":"numeric before tax","confidence":""},"cgst":{"value":"","confidence":""},"sgst":{"value":"","confidence":""},"igst":{"value":"","confidence":""},"vendorGstin":{"value":"","confidence":""},"rawText":""}
 
 Rules:
 - documentType: match doc title → Tax Invoice/Credit Note/Debit Note/Receipt/Other
 - linkedInvoiceNumber: CN/DN only — find "Against Invoice No." or similar reference
 - vendorGstin: SELLER's GSTIN (top of doc near seller name). NEVER the buyer/customer GSTIN
 - vendorName: SELLER/SHOP name at top, not the "Bill To" customer
+- taxSlab: identify the overall GST percentage rate on the bill (e.g., 5, 12, 18, 28). If there are multiple items with different slabs, return "Mixed".
 - taxableAmount: amount before tax (may say Subtotal/Basic Amount)
 - totalAmount: always positive; empty string if not found`;
 

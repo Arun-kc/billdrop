@@ -172,9 +172,16 @@ const BillDetail = () => {
         </div>
 
         {/* Tax breakup */}
-        {(bill.taxableAmount || bill.cgst || bill.sgst || bill.igst) && (
+        {(bill.taxableAmount || bill.cgst || bill.sgst || bill.igst || bill.taxSlab) && (
           <div className="glass-panel" style={{ padding: '16px', marginBottom: '16px' }}>
-            <h4 style={{ fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-secondary)', marginBottom: '14px' }}>Tax Breakup</h4>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <h4 style={{ margin: 0, fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-secondary)' }}>Tax Breakup</h4>
+              {bill.taxSlab && (
+                <span style={{ fontSize: '12px', fontWeight: '700', background: 'rgba(79,70,229,0.1)', color: 'var(--primary-color)', border: '1px solid rgba(79,70,229,0.2)', padding: '2px 8px', borderRadius: '12px' }}>
+                  {bill.taxSlab} Slab
+                </span>
+              )}
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', textAlign: 'center' }}>
               {[
                 { label: 'Taxable', val: bill.taxableAmount },

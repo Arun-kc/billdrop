@@ -4,11 +4,11 @@ import autoTable from 'jspdf-autotable';
 
 export const exportCSV = (bills) => {
   if (!bills || bills.length === 0) return;
-  const headers = ['ID', 'Document Type', 'Vendor Name', 'Bill Number', 'Date', 'Total Amount', 'Taxable Amount', 'CGST', 'SGST', 'IGST', 'GSTIN', 'Tags', 'Payment Status', 'Due Date'];
+  const headers = ['ID', 'Document Type', 'Vendor Name', 'Bill Number', 'Date', 'Total Amount', 'Tax Slab', 'Taxable Amount', 'CGST', 'SGST', 'IGST', 'GSTIN', 'Tags', 'Payment Status', 'Due Date'];
   const rows = bills.map(b => [
     b.id, b.documentType || '', b.vendorName || '', b.billNumber || '',
-    b.date || '', b.totalAmount || '', b.taxableAmount || '',
-    b.cgst || '', b.sgst || '', b.igst || '', b.vendorGstin || '',
+    b.date || '', b.totalAmount || '', b.taxSlab ? `${b.taxSlab}%` : '',
+    b.taxableAmount || '', b.cgst || '', b.sgst || '', b.igst || '', b.vendorGstin || '',
     (b.tags || []).join('; '), b.paymentStatus === 'paid' ? 'Paid' : 'Unpaid', b.dueDate || ''
   ]);
   const csvContent = "data:text/csv;charset=utf-8,"
@@ -30,6 +30,7 @@ export const exportXLSX = (bills) => {
     'Bill Number': b.billNumber || '',
     'Document Type': b.documentType || '',
     'Total Amount': parseFloat(b.totalAmount || 0),
+    'Tax Slab': b.taxSlab ? `${b.taxSlab}%` : '',
     'Taxable Amount': parseFloat(b.taxableAmount || 0) || '',
     'CGST': parseFloat(b.cgst || 0) || '',
     'SGST': parseFloat(b.sgst || 0) || '',
@@ -50,6 +51,7 @@ export const exportXLSX = (bills) => {
     { wch: 15 }, // Bill
     { wch: 15 }, // Type
     { wch: 12 }, // Total
+    { wch: 10 }, // Tax Slab
     { wch: 12 }, // Taxable
     { wch: 10 }, // CGST
     { wch: 10 }, // SGST
@@ -85,12 +87,13 @@ export const exportPDF = (bills, profile) => {
   }
   doc.text(`Generated on: ${new Date().toLocaleDateString('en-IN')}`, 14, yPos);
   
-  const headers = [['Date', 'Vendor', 'Bill No.', 'Type', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status']];
+  const headers = [['Date', 'Vendor', 'Bill No.', 'Type', 'Tax Slab', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status']];
   const data = bills.map(b => [
     b.date || '',
     b.vendorName || '',
     b.billNumber || '',
     (b.documentType || '').replace(' Note', '').replace(' Invoice', ''),
+    b.taxSlab ? `${b.taxSlab}%` : '',
     b.taxableAmount ? `Rs. ${parseFloat(b.taxableAmount).toFixed(2)}` : '',
     b.cgst ? `Rs. ${parseFloat(b.cgst).toFixed(2)}` : '',
     b.sgst ? `Rs. ${parseFloat(b.sgst).toFixed(2)}` : '',
@@ -109,11 +112,12 @@ export const exportPDF = (bills, profile) => {
   }, { total: 0, cgst: 0, sgst: 0, igst: 0 });
 
   data.push([
-    '', 'GRAND TOTAL', '', '', '', 
-    `Rs. ${totals.cgst.toFixed(2)}`, 
-    `Rs. ${totals.sgst.toFixed(2)}`, 
-    `Rs. ${totals.igst.toFixed(2)}`, 
-    `Rs. ${totals.total.toFixed(2)}`, 
+    '', 'GRAND TOTAL', '', '', '',
+    '',
+    `Rs. ${totals.cgst.toFixed(2)}`,
+    `Rs. ${totals.sgst.toFixed(2)}`,
+    `Rs. ${totals.igst.toFixed(2)}`,
+    `Rs. ${totals.total.toFixed(2)}`,
     ''
   ]);
 
