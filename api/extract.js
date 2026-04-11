@@ -37,18 +37,26 @@ export default async function handler(req, res) {
       Extract the following information from the provided image/document.
       Respond ONLY with a valid, raw JSON object matching this exact schema:
       {
-        "vendorName": { "value": "Extracted vendor name", "confidence": "High|Medium|Low" },
+        "vendorName": { "value": "Name of the SELLER / shop / supplier who issued this bill", "confidence": "High|Medium|Low" },
         "billNumber": { "value": "Extracted invoice/bill number", "confidence": "High|Medium|Low" },
         "date": { "value": "YYYY-MM-DD", "confidence": "High|Medium|Low" },
         "totalAmount": { "value": "Numeric value only e.g. 15500.00", "confidence": "High|Medium|Low" },
-        "taxableAmount": { "value": "Numeric value only", "confidence": "High|Medium|Low" },
+        "taxableAmount": { "value": "Numeric value only (subtotal before tax)", "confidence": "High|Medium|Low" },
         "cgst": { "value": "Numeric value only", "confidence": "High|Medium|Low" },
         "sgst": { "value": "Numeric value only", "confidence": "High|Medium|Low" },
         "igst": { "value": "Numeric value only", "confidence": "High|Medium|Low" },
-        "vendorGstin": { "value": "15 char GSTIN if present", "confidence": "High|Medium|Low" },
+        "vendorGstin": { "value": "The SELLER's / supplier's GSTIN (15 characters). This is the GSTIN of the party who issued the bill, typically shown near the seller's name or address at the TOP of the bill. Do NOT use the buyer's, customer's, or consignee's GSTIN even if it appears on the bill.", "confidence": "High|Medium|Low" },
         "rawText": "A quick concatenated string of all text found for searching"
       }
-      If a field is not found or not applicable (like igst), provide an empty string for the value. Do not return markdown code blocks like \`\`\`json. Return strictly the JSON object.
+
+      IMPORTANT RULES:
+      1. vendorGstin must be the SELLER's GSTIN — the entity that printed/wrote and issued this bill.
+         Bills often show TWO GSTINs: one for the seller (top of bill, near their address) and one for the buyer/customer (middle of bill, near "Bill To" or "Buyer"). Always pick the SELLER's.
+      2. vendorName is the SELLER/SHOP name — NOT the customer name, not a "Bill To" name.
+      3. For handwritten bills, the seller name is usually at the very top. The buyer may be written below.
+      4. taxableAmount is the amount BEFORE taxes (may be labeled "Subtotal", "Taxable Value", "Basic Amount").
+      5. If a field is not found or not applicable (e.g. igst for intra-state), provide an empty string for value.
+      6. Do not return markdown code blocks. Return strictly the JSON object.
     `;
 
     const result = await model.generateContent([prompt, filePart]);
