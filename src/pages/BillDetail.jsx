@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, FileText, Calendar, Hash, Building2, Receipt, Tag, RotateCcw } from 'lucide-react';
-import { getBillById, deleteBill } from '../db/db';
+import { ArrowLeft, Trash2, FileText, Calendar, Hash, Building2, Receipt, Tag, RotateCcw, CheckCircle2, Clock } from 'lucide-react';
+import { getBillById, deleteBill, updateBillField } from '../db/db';
 
 const DOC_TYPE_STYLES = {
   'Credit Note': { bg: '#fef2f2', border: '#fca5a5', text: '#dc2626', label: '↩ Credit Note' },
@@ -44,6 +44,12 @@ const BillDetail = () => {
       setLoading(false);
     });
   }, [id]);
+
+  const handleTogglePaid = async () => {
+    const newStatus = bill.paymentStatus === 'paid' ? 'unpaid' : 'paid';
+    const updated = await updateBillField(bill.id, { paymentStatus: newStatus });
+    setBill(updated);
+  };
 
   const handleDelete = async () => {
     const confirmed = window.confirm(`Delete bill from "${bill?.vendorName || 'Unknown Vendor'}"? This cannot be undone.`);
@@ -120,11 +126,45 @@ const BillDetail = () => {
           </div>
         </div>
 
+        {/* Payment Status Banner */}
+        <div style={{
+          background: bill.paymentStatus === 'paid' ? '#f0fdf4' : '#fffbeb',
+          border: `1px solid ${bill.paymentStatus === 'paid' ? '#86efac' : '#fde047'}`,
+          borderRadius: '8px', padding: '12px 16px', marginBottom: '16px',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {bill.paymentStatus === 'paid' ? <CheckCircle2 color="#16a34a" /> : <Clock color="#d97706" />}
+            <div>
+              <p style={{ margin: 0, fontWeight: '700', fontSize: '14px', color: bill.paymentStatus === 'paid' ? '#15803d' : '#b45309' }}>
+                {bill.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+              </p>
+              {bill.paymentStatus !== 'paid' && bill.dueDate && (
+                <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: new Date(bill.dueDate) < new Date() ? '#dc2626' : '#b45309', fontWeight: new Date(bill.dueDate) < new Date() ? '700' : 'normal' }}>
+                  {new Date(bill.dueDate) < new Date() ? `Overdue (Due: ${bill.dueDate})` : `Due: ${bill.dueDate}`}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            onClick={handleTogglePaid}
+            style={{
+              padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer',
+              background: bill.paymentStatus === 'paid' ? '#fff' : '#f59e0b',
+              color: bill.paymentStatus === 'paid' ? '#16a34a' : '#fff',
+              border: `1px solid ${bill.paymentStatus === 'paid' ? '#86efac' : '#d97706'}`
+            }}
+          >
+            {bill.paymentStatus === 'paid' ? 'Mark Unpaid' : 'Mark Paid'}
+          </button>
+        </div>
+
         {/* Core fields */}
         <div className="glass-panel" style={{ padding: '0 16px', marginBottom: '16px' }}>
           <Field icon={Building2} label="Vendor" value={bill.vendorName} />
           <Field icon={Hash} label={isCreditOrDebit ? 'CN/DN Number' : 'Bill Number'} value={bill.billNumber} />
           <Field icon={Calendar} label="Date" value={bill.date} />
+          {bill.dueDate && <Field icon={Clock} label="Due Date" value={bill.dueDate} />}
           {bill.vendorGstin && <Field icon={Receipt} label="Vendor GSTIN" value={bill.vendorGstin} />}
           {bill.linkedInvoiceNumber && (
             <Field icon={RotateCcw} label="Against Invoice" value={bill.linkedInvoiceNumber} valueStyle={{ color: docStyle.text }} />

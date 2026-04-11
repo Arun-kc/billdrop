@@ -5,6 +5,7 @@ import Capture from './pages/Capture';
 import Review from './pages/Review';
 import BillDetail from './pages/BillDetail';
 import Login from './pages/Login';
+import Settings from './pages/Settings';
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -34,6 +35,7 @@ function App() {
           <Route path="/capture" element={<ProtectedRoute><Capture /></ProtectedRoute>} />
           <Route path="/review" element={<ProtectedRoute><Review /></ProtectedRoute>} />
           <Route path="/bill/:id" element={<ProtectedRoute><BillDetail /></ProtectedRoute>} />
+          <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
         </Routes>
       </div>
     </BrowserRouter>

@@ -53,6 +53,20 @@ export const saveBill = async (billData) => {
   return record;
 };
 
+export const updateBillField = async (id, updates) => {
+  const db = await initDB();
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const store = tx.objectStore(STORE_NAME);
+  
+  const record = await store.get(Number(id));
+  if (!record) throw new Error('Bill not found');
+  
+  const updatedRecord = { ...record, ...updates };
+  await store.put(updatedRecord);
+  await tx.done;
+  return updatedRecord;
+};
+
 export const getAllBills = async () => {
   const db = await initDB();
   const allBills = await db.getAll(STORE_NAME);
