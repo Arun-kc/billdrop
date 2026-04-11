@@ -12,7 +12,7 @@ export const CATEGORIES = [
 
 export const initDB = async () => {
   return openDB(DB_NAME, DB_VERSION, {
-    upgrade(db, oldVersion) {
+    upgrade(db, oldVersion, _newVersion, transaction) {
       // v1: initial schema
       if (oldVersion < 1) {
         const store = db.createObjectStore(STORE_NAME, {
@@ -21,28 +21,20 @@ export const initDB = async () => {
         });
         store.createIndex('createdAt', 'createdAt');
       }
-      // v2: add tags multiEntry index (existing records unaffected)
+      // v2: add tags multiEntry index.
+      // Must use the `transaction` arg — calling db.transaction() here
+      // throws InvalidStateError because upgradeneeded already has an
+      // implicit version-change transaction in progress.
       if (oldVersion < 2) {
-        const store = db.transaction.objectStore
-          ? db.transaction.objectStore(STORE_NAME)
-          : db.objectStoreNames.contains(STORE_NAME)
-            ? db.transaction(STORE_NAME).objectStore(STORE_NAME)
-            : null;
-        // IndexedDB upgrade context — use the store from the implicit upgrade transaction
-        try {
-          const upgradeStore = db.objectStoreNames.contains(STORE_NAME)
-            ? db.transaction.objectStore?.(STORE_NAME)
-            : null;
-          if (upgradeStore && !upgradeStore.indexNames.contains('tags')) {
-            upgradeStore.createIndex('tags', 'tags', { multiEntry: true });
-          }
-        } catch {
-          // Safe to ignore — the index will be created on next open if missing
+        const store = transaction.objectStore(STORE_NAME);
+        if (!store.indexNames.contains('tags')) {
+          store.createIndex('tags', 'tags', { multiEntry: true });
         }
       }
     },
   });
 };
+
 
 export const saveBill = async (billData) => {
   const db = await initDB();
