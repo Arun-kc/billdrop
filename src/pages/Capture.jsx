@@ -9,8 +9,15 @@ const Capture = () => {
   const [isProcessing, setIsProcessing] = useState(false);
 
   const handleFileChange = async (e) => {
-    const file = e.target.files[0];
+    let file = e.target.files[0];
     if (!file) return;
+
+    // Live camera captures on mobile can return a file with a missing or incorrect
+    // MIME type (e.g. empty string on Android, or 'image/heic' on iOS).
+    // Normalise: if type is absent or HEIC/HEIF, treat as jpeg.
+    if (!file.type || /heic|heif/i.test(file.type)) {
+      file = new File([file], file.name || 'capture.jpg', { type: 'image/jpeg' });
+    }
 
     setIsProcessing(true);
     try {
@@ -80,7 +87,6 @@ const Capture = () => {
           ref={fileInputRef}
           type="file" 
           accept="image/*,application/pdf" 
-          capture="environment"
           style={{ display: 'none' }}
           onChange={handleFileChange}
         />
