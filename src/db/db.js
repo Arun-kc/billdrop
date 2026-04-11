@@ -54,3 +54,10 @@ export const checkDuplicate = async (billData) => {
     b.totalAmount === billData.totalAmount
   );
 };
+
+export const deleteBill = async (id) => {
+  const db = await initDB();
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  await tx.objectStore(STORE_NAME).delete(id);
+  await tx.done;
+};
