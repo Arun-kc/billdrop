@@ -88,48 +88,70 @@ const Dashboard = () => {
             <p style={{ fontSize: '14px', marginTop: '8px' }}>Tap the + button to scan your first bill!</p>
           </div>
         ) : (
-          filteredBills.map((bill) => (
-            <div
-              key={bill.id}
-              className="glass-panel animate-slide-up"
-              style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}
-            >
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <h3 style={{ margin: '0 0 4px 0', fontSize: '16px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {bill.vendorName || 'Unknown Vendor'}
-                </h3>
-                <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
-                  {bill.date} • {bill.billNumber}
-                </p>
-              </div>
-              <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                <span style={{ fontWeight: '600', fontSize: '16px', color: 'var(--success)' }}>₹{bill.totalAmount}</span>
-              </div>
-              <button
-                onClick={() => handleDelete(bill.id, bill.vendorName)}
-                disabled={deletingId === bill.id}
-                aria-label={`Delete bill from ${bill.vendorName || 'Unknown Vendor'}`}
-                style={{
-                  flexShrink: 0,
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  borderRadius: '8px',
-                  padding: '8px',
-                  cursor: deletingId === bill.id ? 'not-allowed' : 'pointer',
-                  color: '#ef4444',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'background 0.2s',
-                  opacity: deletingId === bill.id ? 0.5 : 1,
-                }}
-                onMouseEnter={e => { if (deletingId !== bill.id) e.currentTarget.style.background = 'rgba(239, 68, 68, 0.25)'; }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'; }}
+          filteredBills.map((bill) => {
+            const isCreditOrDebit = ['Credit Note', 'Debit Note'].includes(bill.documentType);
+            const isCredit = bill.documentType === 'Credit Note';
+            const isDebit = bill.documentType === 'Debit Note';
+            const amountNum = parseFloat(bill.totalAmount || 0);
+            const amountColor = amountNum < 0 || isCreditOrDebit ? '#dc2626' : 'var(--success)';
+            const amountDisplay = `₹${Math.abs(amountNum).toFixed ? Math.abs(amountNum) : amountNum}`;
+
+            return (
+              <div
+                key={bill.id}
+                className="glass-panel animate-slide-up"
+                style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}
               >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                    <h3 style={{ margin: 0, fontSize: '16px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {bill.vendorName || 'Unknown Vendor'}
+                    </h3>
+                    {isCredit && (
+                      <span style={{ fontSize: '10px', fontWeight: '700', background: '#fef2f2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '4px', padding: '1px 5px', flexShrink: 0 }}>CN</span>
+                    )}
+                    {isDebit && (
+                      <span style={{ fontSize: '10px', fontWeight: '700', background: '#fff7ed', color: '#ea580c', border: '1px solid #fdba74', borderRadius: '4px', padding: '1px 5px', flexShrink: 0 }}>DN</span>
+                    )}
+                  </div>
+                  <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
+                    {bill.date} • {bill.billNumber}
+                    {bill.linkedInvoiceNumber && (
+                      <span style={{ marginLeft: '6px', color: '#94a3b8' }}>↩ {bill.linkedInvoiceNumber}</span>
+                    )}
+                  </p>
+                </div>
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <span style={{ fontWeight: '600', fontSize: '16px', color: amountColor }}>
+                    {amountNum < 0 ? '-' : ''}{amountDisplay}
+                  </span>
+                </div>
+                <button
+                  onClick={() => handleDelete(bill.id, bill.vendorName)}
+                  disabled={deletingId === bill.id}
+                  aria-label={`Delete bill from ${bill.vendorName || 'Unknown Vendor'}`}
+                  style={{
+                    flexShrink: 0,
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    borderRadius: '8px',
+                    padding: '8px',
+                    cursor: deletingId === bill.id ? 'not-allowed' : 'pointer',
+                    color: '#ef4444',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'background 0.2s',
+                    opacity: deletingId === bill.id ? 0.5 : 1,
+                  }}
+                  onMouseEnter={e => { if (deletingId !== bill.id) e.currentTarget.style.background = 'rgba(239, 68, 68, 0.25)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'; }}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            );
+          })
         )}
       </div>
 

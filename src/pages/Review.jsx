@@ -1,28 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Save, AlertTriangle, CheckCircle, Info } from 'lucide-react';
+import { ArrowLeft, Save, AlertTriangle, CheckCircle, Info, RotateCcw } from 'lucide-react';
 import { saveBill, checkDuplicate } from '../db/db';
 
 const ConfidenceBadge = ({ score }) => {
   if (!score) return null;
-  const colors = {
-    High: '#10b981',
-    Medium: '#f59e0b',
-    Low: '#ef4444'
-  };
+  const colors = { High: '#10b981', Medium: '#f59e0b', Low: '#ef4444' };
   return (
-    <span style={{ 
-      fontSize: '11px', 
-      padding: '2px 6px', 
-      borderRadius: '4px', 
-      background: colors[score] + '20', 
-      color: colors[score],
-      fontWeight: '600',
-      marginLeft: '8px'
+    <span style={{
+      fontSize: '11px', padding: '2px 6px', borderRadius: '4px',
+      background: colors[score] + '20', color: colors[score],
+      fontWeight: '600', marginLeft: '8px'
     }}>
       {score}
     </span>
   );
+};
+
+const DOC_TYPE_STYLES = {
+  'Credit Note': { bg: '#fef2f2', border: '#fca5a5', text: '#dc2626', label: '↩ Credit Note' },
+  'Debit Note':  { bg: '#fff7ed', border: '#fdba74', text: '#ea580c', label: '↗ Debit Note' },
+  'Tax Invoice': { bg: '#f0fdf4', border: '#86efac', text: '#16a34a', label: '✓ Tax Invoice' },
+  'Receipt':     { bg: '#f0f9ff', border: '#7dd3fc', text: '#0284c7', label: '🧾 Receipt' },
+  'Other':       { bg: '#f8fafc', border: '#cbd5e1', text: '#64748b', label: 'Document' },
 };
 
 const Review = () => {
@@ -31,8 +31,10 @@ const Review = () => {
   const { extractedData, imageObjUrl } = location.state || {};
 
   const [formData, setFormData] = useState({
+    documentType: 'Tax Invoice',
     vendorName: '',
     billNumber: '',
+    linkedInvoiceNumber: '',
     date: '',
     totalAmount: '',
     taxableAmount: '',
@@ -49,8 +51,10 @@ const Review = () => {
   useEffect(() => {
     if (extractedData) {
       setFormData({
+        documentType: extractedData.documentType?.value || 'Tax Invoice',
         vendorName: extractedData.vendorName?.value || '',
         billNumber: extractedData.billNumber?.value || '',
+        linkedInvoiceNumber: extractedData.linkedInvoiceNumber?.value || '',
         date: extractedData.date?.value || '',
         totalAmount: extractedData.totalAmount?.value || '',
         taxableAmount: extractedData.taxableAmount?.value || '',
@@ -69,15 +73,16 @@ const Review = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData]);
 
+  const isCreditOrDebit = ['Credit Note', 'Debit Note'].includes(formData.documentType);
+  const docStyle = DOC_TYPE_STYLES[formData.documentType] || DOC_TYPE_STYLES['Other'];
+
   const runValidations = async (data) => {
     let newWarnings = [];
 
-    // 1. Date Format Verification (YYYY-MM-DD or simple length check)
     if (data.date && !/^\d{4}-\d{2}-\d{2}$/.test(data.date) && !/^\d{2}\/\d{2}\/\d{4}$/.test(data.date)) {
       newWarnings.push("Date format seems unusual. Prefer YYYY-MM-DD or DD/MM/YYYY.");
     }
 
-    // 2. Numeric Checks
     const total = parseFloat(data.totalAmount || 0);
     const taxable = parseFloat(data.taxableAmount || 0);
     const cgst = parseFloat(data.cgst || 0);
@@ -86,7 +91,6 @@ const Review = () => {
 
     if (isNaN(total)) newWarnings.push("Total Amount must be a valid number.");
 
-    // 3. Tax Math Consistency (Allowing minor decimal overlaps)
     if (taxable > 0 && total > 0) {
       const calculatedTotal = taxable + cgst + sgst + igst;
       if (Math.abs(calculatedTotal - total) > 2) {
@@ -94,14 +98,17 @@ const Review = () => {
       }
     }
 
-    // 4. GSTIN Format (2 digits, 10 chars, 1 digit, 1 char, 1 char)
     if (data.vendorGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(data.vendorGstin.toUpperCase())) {
       newWarnings.push("GSTIN format appears invalid.");
     }
 
+    // Warn if credit/debit note has no linked invoice
+    if (['Credit Note', 'Debit Note'].includes(data.documentType) && !data.linkedInvoiceNumber) {
+      newWarnings.push(`${data.documentType} should reference an original invoice number.`);
+    }
+
     setWarnings(newWarnings);
 
-    // Duplicate Check
     if (data.vendorName && data.billNumber && total > 0) {
       const isDupe = await checkDuplicate(data);
       setDuplicateWarning(Boolean(isDupe));
@@ -113,6 +120,10 @@ const Review = () => {
     try {
       await saveBill({
         ...formData,
+        // Store credit/debit note amounts as negative for correct accounting
+        totalAmount: isCreditOrDebit
+          ? `-${Math.abs(parseFloat(formData.totalAmount || 0)).toFixed(2)}`
+          : formData.totalAmount,
         rawText: extractedData?.rawText || '',
         reviewStatus: 'completed'
       });
@@ -138,20 +149,52 @@ const Review = () => {
           <ArrowLeft size={24} />
         </button>
         <h1 className="screen-title" style={{ flex: 1, textAlign: 'center' }}>Review Data</h1>
-        <div style={{ width: '40px' }} /> {/* Spacer */}
+        <div style={{ width: '40px' }} />
       </header>
 
       <div className="container" style={{ padding: '0 16px' }}>
-        
+
+        {/* Document Type Banner */}
+        <div style={{
+          background: docStyle.bg,
+          border: `1px solid ${docStyle.border}`,
+          borderRadius: '10px',
+          padding: '10px 16px',
+          marginBottom: '16px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between'
+        }}>
+          <span style={{ fontWeight: '700', fontSize: '14px', color: docStyle.text }}>
+            {docStyle.label}
+          </span>
+          <select
+            value={formData.documentType}
+            onChange={(e) => handleChange('documentType', e.target.value)}
+            style={{
+              border: `1px solid ${docStyle.border}`,
+              background: 'transparent',
+              color: docStyle.text,
+              fontWeight: '600',
+              fontSize: '12px',
+              borderRadius: '6px',
+              padding: '4px 8px',
+              cursor: 'pointer'
+            }}
+          >
+            {Object.keys(DOC_TYPE_STYLES).map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+
         {imageObjUrl && (
-          <div className="glass-panel" style={{ padding: '8px', marginBottom: '24px', textAlign: 'center', background: '#e2e8f0' }}>
-             <img src={imageObjUrl} alt="Bill Crop" style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', objectFit: 'contain' }} />
-             <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>Bill Preview</p>
+          <div className="glass-panel" style={{ padding: '8px', marginBottom: '16px', textAlign: 'center', background: '#e2e8f0' }}>
+            <img src={imageObjUrl} alt="Bill Crop" style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', objectFit: 'contain' }} />
+            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>Bill Preview</p>
           </div>
         )}
 
         {(warnings.length > 0 || duplicateWarning) && (
-          <div style={{ background: '#fef3c7', borderLeft: '4px solid #f59e0b', padding: '12px 16px', borderRadius: '4px', marginBottom: '24px' }}>
+          <div style={{ background: '#fef3c7', borderLeft: '4px solid #f59e0b', padding: '12px 16px', borderRadius: '4px', marginBottom: '16px' }}>
             <h4 style={{ display: 'flex', alignItems: 'center', color: '#b45309', margin: '0 0 8px 0', fontSize: '14px' }}>
               <AlertTriangle size={16} style={{ marginRight: '8px' }} />
               Attention Needed
@@ -164,7 +207,7 @@ const Review = () => {
         )}
 
         <div className="glass-panel" style={{ padding: '20px 16px' }}>
-          
+
           <div className="form-group">
             <label className="form-label">Vendor Name <ConfidenceBadge score={extractedData.vendorName?.confidence} /></label>
             <input type="text" className="form-control" value={formData.vendorName} onChange={(e) => handleChange('vendorName', e.target.value)} />
@@ -172,7 +215,10 @@ const Review = () => {
 
           <div style={{ display: 'flex', gap: '16px' }}>
             <div className="form-group" style={{ flex: 1 }}>
-              <label className="form-label">Bill Number <ConfidenceBadge score={extractedData.billNumber?.confidence} /></label>
+              <label className="form-label">
+                {isCreditOrDebit ? 'CN/DN Number' : 'Bill Number'}
+                <ConfidenceBadge score={extractedData.billNumber?.confidence} />
+              </label>
               <input type="text" className="form-control" value={formData.billNumber} onChange={(e) => handleChange('billNumber', e.target.value)} />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
@@ -181,19 +227,51 @@ const Review = () => {
             </div>
           </div>
 
+          {/* Linked Invoice — shown for Credit/Debit Notes */}
+          {isCreditOrDebit && (
+            <div className="form-group" style={{ background: docStyle.bg, border: `1px solid ${docStyle.border}`, borderRadius: '8px', padding: '12px' }}>
+              <label className="form-label" style={{ color: docStyle.text, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <RotateCcw size={14} />
+                Against Invoice No. <ConfidenceBadge score={extractedData.linkedInvoiceNumber?.confidence} />
+              </label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. INV-2024-001"
+                value={formData.linkedInvoiceNumber}
+                onChange={(e) => handleChange('linkedInvoiceNumber', e.target.value)}
+              />
+              <p style={{ fontSize: '11px', color: docStyle.text, margin: '6px 0 0 0', opacity: 0.8 }}>
+                The original invoice this {formData.documentType.toLowerCase()} is issued against.
+              </p>
+            </div>
+          )}
+
           <div className="form-group">
-            <label className="form-label">Total Amount (₹) <ConfidenceBadge score={extractedData.totalAmount?.confidence} /></label>
-            <input type="number" step="0.01" className="form-control" value={formData.totalAmount} onChange={(e) => handleChange('totalAmount', e.target.value)} style={{ fontWeight: '700', color: 'var(--primary-color)' }} />
+            <label className="form-label">
+              Total Amount (₹) <ConfidenceBadge score={extractedData.totalAmount?.confidence} />
+              {isCreditOrDebit && (
+                <span style={{ fontSize: '11px', color: docStyle.text, marginLeft: '8px', fontWeight: '600' }}>
+                  will be saved as negative
+                </span>
+              )}
+            </label>
+            <input
+              type="number" step="0.01" className="form-control"
+              value={formData.totalAmount}
+              onChange={(e) => handleChange('totalAmount', e.target.value)}
+              style={{ fontWeight: '700', color: isCreditOrDebit ? '#dc2626' : 'var(--primary-color)' }}
+            />
           </div>
 
           <div style={{ borderTop: '1px dashed var(--border-color)', margin: '16px 0', paddingTop: '16px' }}>
             <h4 style={{ fontSize: '13px', textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '12px' }}>Tax Breakup (Optional)</h4>
-            
+
             <div className="form-group">
               <label className="form-label">Taxable Amount <ConfidenceBadge score={extractedData.taxableAmount?.confidence} /></label>
               <input type="number" step="0.01" className="form-control" value={formData.taxableAmount} onChange={(e) => handleChange('taxableAmount', e.target.value)} />
             </div>
-            
+
             <div style={{ display: 'flex', gap: '8px' }}>
               <div className="form-group" style={{ flex: 1 }}>
                 <label className="form-label">CGST <ConfidenceBadge score={extractedData.cgst?.confidence} /></label>
@@ -214,30 +292,27 @@ const Review = () => {
               <input type="text" className="form-control" value={formData.vendorGstin} onChange={(e) => handleChange('vendorGstin', e.target.value)} />
             </div>
           </div>
-          
+
         </div>
       </div>
 
-      <div className="glass-panel" style={{ 
-        position: 'fixed', 
-        bottom: 0, 
-        left: 0, 
-        right: 0, 
-        padding: '16px', 
-        display: 'flex', 
-        justifyContent: 'center',
+      <div className="glass-panel" style={{
+        position: 'fixed', bottom: 0, left: 0, right: 0,
+        padding: '16px', display: 'flex', justifyContent: 'center',
         borderTop: '1px solid var(--border-color)',
-        borderRadius: '24px 24px 0 0',
-        zIndex: 100
+        borderRadius: '24px 24px 0 0', zIndex: 100
       }}>
-        <button 
-          onClick={handleSave} 
-          className="btn btn-primary" 
+        <button
+          onClick={handleSave}
+          className="btn btn-primary"
           disabled={isSaving}
-          style={{ width: '100%', maxWidth: '440px', padding: '16px', fontSize: '16px' }}
+          style={{
+            width: '100%', maxWidth: '440px', padding: '16px', fontSize: '16px',
+            background: isCreditOrDebit ? '#dc2626' : undefined
+          }}
         >
           <Save size={20} />
-          {isSaving ? 'Saving...' : 'Confirm & Save Bill'}
+          {isSaving ? 'Saving...' : `Confirm & Save ${formData.documentType}`}
         </button>
       </div>
 
