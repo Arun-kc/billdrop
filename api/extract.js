@@ -6,12 +6,13 @@ export const maxDuration = 60;
 
 // Model waterfall — tried in order on 429 rate limit.
 // Each model has its own independent quota, so rotating multiplies effective RPM.
-// Free-tier RPM (approx): flash-lite ~30, flash ~15, 1.5-flash ~15, 1.5-flash-8b ~15
+// All models below were verified against this API key via ListModels + generateContent probe.
 const MODEL_WATERFALL = [
-  'gemini-2.5-flash-lite',   // Primary: fastest, cheapest
-  'gemini-2.0-flash',        // Fallback 1
-  'gemini-1.5-flash',        // Fallback 2
-  'gemini-1.5-flash-8b',     // Fallback 3: lightest, least likely to be rate-limited
+  'gemini-2.5-flash-lite',    // Primary: fastest, cheapest — verified OK
+  'gemini-2.0-flash-lite',    // Fallback 1: lighter 2.0 model — separate quota
+  'gemini-2.0-flash',         // Fallback 2: solid 2.0, wider quota
+  'gemini-2.5-flash',         // Fallback 3: more capable, verified OK
+  'gemini-flash-lite-latest', // Final: alias tracking latest lite release
 ];
 
 // Translate raw Gemini SDK / HTTP errors into user-friendly messages
