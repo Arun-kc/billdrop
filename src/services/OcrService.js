@@ -7,7 +7,6 @@ const compressImage = (file) =>
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
 
-      // Limit longest dimension to 1800px — enough for OCR, small enough for fast upload
       const MAX_DIM = 1800;
       let { width, height } = img;
       if (width > MAX_DIM || height > MAX_DIM) {
@@ -28,16 +27,29 @@ const compressImage = (file) =>
       canvas.toBlob(
         (blob) => resolve(new File([blob], file.name || 'image.jpg', { type: 'image/jpeg' })),
         'image/jpeg',
-        0.82 // 82% quality — sharp enough for OCR, ~3-4x smaller than camera defaults
+        0.82
       );
     };
-    img.onerror = () => resolve(file); // fallback: use original if compression fails
+    img.onerror = () => resolve(file);
     img.src = objectUrl;
+  });
+
+// Converts a File/Blob to a base64 data URL for persistent storage.
+const fileToBase64DataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result); // full data URL: "data:image/jpeg;base64,..."
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
   });
 
 export const extractBillData = async (file) => {
   // PDFs can't be canvas-compressed — only compress images
   const processedFile = file.type === 'application/pdf' ? file : await compressImage(file);
+
+  // Capture the compressed image as a persistent data URL for storage
+  // We do this here so we reuse the same compressed file that goes to the API
+  const imageBase64 = file.type === 'application/pdf' ? null : await fileToBase64DataUrl(processedFile);
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -49,9 +61,7 @@ export const extractBillData = async (file) => {
       try {
         const response = await fetch('/api/extract', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fileBuffer: base64String, mimeType }),
         });
 
@@ -64,8 +74,9 @@ export const extractBillData = async (file) => {
           throw new Error(errorMsg);
         }
 
-        const data = await response.json();
-        resolve(data);
+        const extractedData = await response.json();
+        // Return both the extraction result AND the stored image
+        resolve({ extractedData, imageBase64 });
       } catch (error) {
         console.error('Error during OCR extraction:', error);
         reject(error);

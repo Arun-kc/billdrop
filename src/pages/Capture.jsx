@@ -21,11 +21,8 @@ const Capture = () => {
 
     setIsProcessing(true);
     try {
-      // Convert file to a local object URL for preview in review screen
-      const imageObjUrl = URL.createObjectURL(file);
-      
-      const result = await extractBillData(file);
-      navigate('/review', { state: { extractedData: result, imageObjUrl } });
+      const { extractedData, imageBase64 } = await extractBillData(file);
+      navigate('/review', { state: { extractedData, imageBase64 } });
     } catch (error) {
       console.error(error);
       alert('Failed to process image.');

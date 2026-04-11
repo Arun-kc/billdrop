@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Dashboard from './pages/Dashboard';
 import Capture from './pages/Capture';
 import Review from './pages/Review';
+import BillDetail from './pages/BillDetail';
 import Login from './pages/Login';
 
 function App() {
@@ -32,6 +33,7 @@ function App() {
           <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/capture" element={<ProtectedRoute><Capture /></ProtectedRoute>} />
           <Route path="/review" element={<ProtectedRoute><Review /></ProtectedRoute>} />
+          <Route path="/bill/:id" element={<ProtectedRoute><BillDetail /></ProtectedRoute>} />
         </Routes>
       </div>
     </BrowserRouter>
