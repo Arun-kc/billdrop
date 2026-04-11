@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
 
 export const exportCSV = (bills) => {
   if (!bills || bills.length === 0) return;
@@ -117,7 +117,7 @@ export const exportPDF = (bills, profile) => {
     ''
   ]);
 
-  doc.autoTable({
+  autoTable(doc, {
     startY: yPos + 8,
     head: headers,
     body: data,
