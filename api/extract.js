@@ -96,17 +96,27 @@ export default async function handler(req, res) {
 
     const filePart = { inlineData: { data: fileBuffer, mimeType } };
 
-    const prompt = `Extract Indian bill/invoice data from this image as a raw JSON object. No markdown. Schema:
+    const prompt = `You are an expert Indian invoice OCR assistant. Extract data from this bill/invoice photo as a raw JSON object. No markdown fences.
+
+The photo may be slightly blurry, shaky, or low-light (taken by a non-technical user on a phone). Use every available inference strategy to extract data:
+- If a character is unclear, infer it from context (e.g., known Indian price formats like ₹X,XXX.XX, or GSTIN structure: 2-digit state code + 10-digit PAN + 1 char + Z + 1 char)
+- Use symmetry: for intra-state invoices, CGST amount always equals SGST amount — use one to verify/infer the other
+- Use math: if taxable amount and tax rate are visible, compute missing tax amounts
+- For partial text, make your best guess and set confidence to "Low"
+- Only leave a field completely empty ("") if it is truly not present in the document
+
+Schema (return raw JSON only):
 {"documentType":{"value":"Tax Invoice|Credit Note|Debit Note|Receipt|Other","confidence":"High|Medium|Low"},"vendorName":{"value":"","confidence":""},"billNumber":{"value":"","confidence":""},"linkedInvoiceNumber":{"value":"","confidence":""},"date":{"value":"YYYY-MM-DD","confidence":""},"totalAmount":{"value":"positive numeric only","confidence":""},"taxSlab":{"value":"0, 5, 12, 18, 28, or Mixed","confidence":""},"taxableAmount":{"value":"numeric before tax","confidence":""},"cgst":{"value":"","confidence":""},"sgst":{"value":"","confidence":""},"igst":{"value":"","confidence":""},"vendorGstin":{"value":"","confidence":""},"rawText":""}
 
-Rules:
-- documentType: match doc title → Tax Invoice/Credit Note/Debit Note/Receipt/Other
-- linkedInvoiceNumber: CN/DN only — find "Against Invoice No." or similar reference
-- vendorGstin: SELLER's GSTIN (top of doc near seller name). NEVER the buyer/customer GSTIN
-- vendorName: SELLER/SHOP name at top, not the "Bill To" customer
-- taxSlab: identify the overall GST percentage rate on the bill (e.g., 5, 12, 18, 28). If there are multiple items with different slabs, return "Mixed".
-- taxableAmount: amount before tax (may say Subtotal/Basic Amount)
-- totalAmount: always positive; empty string if not found`;
+Extraction rules:
+- documentType: match document title → Tax Invoice/Credit Note/Debit Note/Receipt/Other
+- linkedInvoiceNumber: only for CN/DN — find "Against Invoice No." or similar
+- vendorGstin: SELLER's GSTIN only (at the top, near seller name). NEVER the buyer/customer GSTIN. GSTINs follow: 2-digit state code + 5-letter PAN name + 4 digits + 1 letter + 1 char + Z + 1 char
+- vendorName: SELLER/SHOP name at the top, not the "Bill To" customer
+- taxSlab: identify the overall GST rate (e.g., 5, 12, 18, 28). Return "Mixed" if multiple rates exist
+- taxableAmount: amount before tax (may say Subtotal / Basic Amount / Assessable Value)
+- totalAmount: always positive; use math (taxable + cgst + sgst + igst) to verify
+- For blurry numbers: use surrounding context (₹ symbols, column alignment, printed totals) to infer values`;
 
     let text = await generateWithFallback(prompt, filePart);
 

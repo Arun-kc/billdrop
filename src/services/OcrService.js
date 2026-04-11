@@ -1,13 +1,16 @@
-// Compresses an image File to a JPEG at reduced quality/size before upload.
-// This keeps the base64 payload well under Vercel's 4.5 MB body limit.
-const compressImage = (file) =>
+// Enhances a bill image for OCR readability, then compresses it.
+// Enhancement: boosts contrast + brightness so blurry/dim text becomes darker
+// against a lighter background — significantly improves Gemini's read rate on
+// shaky phone photos or low-light receipts.
+const enhanceAndCompressImage = (file) =>
   new Promise((resolve) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
 
-      const MAX_DIM = 1800;
+      // Higher resolution cap than before — more pixels = more text detail for Gemini
+      const MAX_DIM = 2200;
       let { width, height } = img;
       if (width > MAX_DIM || height > MAX_DIM) {
         if (width > height) {
@@ -22,15 +25,38 @@ const compressImage = (file) =>
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
-      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
 
+      // --- Pixel-level image enhancement ---
+      // We boost contrast and brightness using a standard linear transform:
+      //   newValue = clamp(alpha * oldValue + beta)
+      // alpha > 1 increases contrast (spreads dark/light apart)
+      // beta > 0 increases brightness (shifts mid-tones up)
+      // For blurry bill photos: alpha=1.3, beta=15 works well —
+      // it darkens already-dark ink further while brightening the white paper,
+      // making text more legible for the vision model.
+      const CONTRAST = 1.3;   // 1.0 = no change; increase to sharpen contrast
+      const BRIGHTNESS = 15;  // 0 = no change; increase to brighten overall
+
+      const imageData = ctx.getImageData(0, 0, width, height);
+      const data = imageData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        data[i]     = Math.min(255, Math.max(0, CONTRAST * data[i]     + BRIGHTNESS)); // R
+        data[i + 1] = Math.min(255, Math.max(0, CONTRAST * data[i + 1] + BRIGHTNESS)); // G
+        data[i + 2] = Math.min(255, Math.max(0, CONTRAST * data[i + 2] + BRIGHTNESS)); // B
+        // Alpha (data[i+3]) is untouched
+      }
+      ctx.putImageData(imageData, 0, 0);
+
+      // Slightly higher JPEG quality (0.88) since we're relying on detail for OCR
       canvas.toBlob(
         (blob) => resolve(new File([blob], file.name || 'image.jpg', { type: 'image/jpeg' })),
         'image/jpeg',
-        0.82
+        0.88
       );
     };
-    img.onerror = () => resolve(file);
+    img.onerror = () => resolve(file); // fallback: send as-is
     img.src = objectUrl;
   });
 
@@ -45,7 +71,7 @@ const fileToBase64DataUrl = (file) =>
 
 export const extractBillData = async (file) => {
   // PDFs can't be canvas-compressed — only compress images
-  const processedFile = file.type === 'application/pdf' ? file : await compressImage(file);
+  const processedFile = file.type === 'application/pdf' ? file : await enhanceAndCompressImage(file);
 
   // Capture the compressed image as a persistent data URL for storage
   // We do this here so we reuse the same compressed file that goes to the API

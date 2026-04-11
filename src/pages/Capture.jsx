@@ -153,17 +153,31 @@ const Capture = () => {
           </div>
         </div>
 
+        {/* Photo tips — targeted at older/non-technical users */}
+        <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <p style={{ fontWeight: '700', fontSize: '13px', color: 'var(--text-secondary)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.5px' }}>📸 Tips for a clear photo</p>
+          {[
+            ['💡', 'Good lighting — near a window or turn on the lights'],
+            ['🖐️', 'Rest your elbow on a table to keep the phone steady'],
+            ['📄', 'Keep the full bill flat and in frame'],
+            ['🔍', 'Hold for 2 seconds after tapping so the camera can focus'],
+          ].map(([icon, tip]) => (
+            <div key={tip} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+              <span style={{ fontSize: '16px', flexShrink: 0 }}>{icon}</span>
+              <span style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{tip}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* capture="environment" locks to the rear camera on mobile */}
         <input
           ref={fileInputRef}
           type="file"
           accept="image/*,application/pdf"
+          capture="environment"
           style={{ display: 'none' }}
           onChange={handleFileChange}
         />
-
-        <p style={{ textAlign: 'center', color: 'var(--text-secondary)', fontSize: '13px', padding: '0 20px' }}>
-          For best results, make sure the bill is flat, well-lit, and all text is readable.
-        </p>
       </div>
     </div>
   );
