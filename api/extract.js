@@ -1,9 +1,18 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "Missing Key");
-const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
 
-export const maxDuration = 60; // Allow 60 seconds max duration
+export const maxDuration = 60;
+
+// Model waterfall — tried in order on 429 rate limit.
+// Each model has its own independent quota, so rotating multiplies effective RPM.
+// Free-tier RPM (approx): flash-lite ~30, flash ~15, 1.5-flash ~15, 1.5-flash-8b ~15
+const MODEL_WATERFALL = [
+  'gemini-2.5-flash-lite',   // Primary: fastest, cheapest
+  'gemini-2.0-flash',        // Fallback 1
+  'gemini-1.5-flash',        // Fallback 2
+  'gemini-1.5-flash-8b',     // Fallback 3: lightest, least likely to be rate-limited
+];
 
 // Translate raw Gemini SDK / HTTP errors into user-friendly messages
 function translateGeminiError(error) {
@@ -31,6 +40,40 @@ function translateGeminiError(error) {
   return { code: 'UNKNOWN', message: `Processing failed: ${msg || 'Unknown error'}` };
 }
 
+function isRateLimit(error) {
+  const msg = error?.message || '';
+  const status = error?.status || 0;
+  return status === 429 || msg.includes('429') || /rate.?limit|quota.?exceed|too many request/i.test(msg);
+}
+
+// Try each model in the waterfall. Only advance to the next on a rate limit error.
+// All other errors (auth, parse, overload) are thrown immediately — no point retrying.
+async function generateWithFallback(prompt, filePart) {
+  let lastError = null;
+
+  for (const modelName of MODEL_WATERFALL) {
+    try {
+      console.log(`[BillSnap] Trying model: ${modelName}`);
+      const model = genAI.getGenerativeModel({ model: modelName });
+      const result = await model.generateContent([prompt, filePart]);
+      console.log(`[BillSnap] Success with model: ${modelName}`);
+      return result.response.text().trim();
+    } catch (err) {
+      if (isRateLimit(err)) {
+        console.warn(`[BillSnap] Rate limit on ${modelName}, trying next…`);
+        lastError = err;
+        continue; // try next model
+      }
+      // Not a rate limit — surface immediately
+      throw err;
+    }
+  }
+
+  // All models exhausted
+  console.error('[BillSnap] All models rate-limited.');
+  throw lastError;
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -46,17 +89,11 @@ export default async function handler(req, res) {
     }
 
     const { fileBuffer, mimeType } = req.body;
-
     if (!fileBuffer || !mimeType) {
       return res.status(400).json({ error: "No file provided in body." });
     }
 
-    const filePart = {
-      inlineData: {
-        data: fileBuffer,
-        mimeType
-      },
-    };
+    const filePart = { inlineData: { data: fileBuffer, mimeType } };
 
     const prompt = `Extract Indian bill/invoice data from this image as a raw JSON object. No markdown. Schema:
 {"documentType":{"value":"Tax Invoice|Credit Note|Debit Note|Receipt|Other","confidence":"High|Medium|Low"},"vendorName":{"value":"","confidence":""},"billNumber":{"value":"","confidence":""},"linkedInvoiceNumber":{"value":"","confidence":""},"date":{"value":"YYYY-MM-DD","confidence":""},"totalAmount":{"value":"positive numeric only","confidence":""},"taxableAmount":{"value":"numeric before tax","confidence":""},"cgst":{"value":"","confidence":""},"sgst":{"value":"","confidence":""},"igst":{"value":"","confidence":""},"vendorGstin":{"value":"","confidence":""},"rawText":""}
@@ -69,21 +106,15 @@ Rules:
 - taxableAmount: amount before tax (may say Subtotal/Basic Amount)
 - totalAmount: always positive; empty string if not found`;
 
-    const result = await model.generateContent([prompt, filePart]);
-    const response = await result.response;
-    let text = response.text().trim();
+    let text = await generateWithFallback(prompt, filePart);
 
     // Strip markdown code fences if present (e.g. ```json ... ```)
     text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
 
     // Robustly extract the top-level JSON object by tracking brace depth.
-    // Using lastIndexOf('}') is unreliable because rawText may contain '}' characters.
     const firstBrace = text.indexOf('{');
     if (firstBrace === -1) throw new Error('No JSON object found in model response.');
-    let depth = 0;
-    let inString = false;
-    let escape = false;
-    let endIdx = -1;
+    let depth = 0, inString = false, escape = false, endIdx = -1;
     for (let i = firstBrace; i < text.length; i++) {
       const ch = text[i];
       if (escape) { escape = false; continue; }
@@ -91,10 +122,7 @@ Rules:
       if (ch === '"') { inString = !inString; continue; }
       if (!inString) {
         if (ch === '{') depth++;
-        else if (ch === '}') {
-          depth--;
-          if (depth === 0) { endIdx = i; break; }
-        }
+        else if (ch === '}') { depth--; if (depth === 0) { endIdx = i; break; } }
       }
     }
     if (endIdx === -1) throw new Error('Malformed JSON: unmatched braces in model response.');
