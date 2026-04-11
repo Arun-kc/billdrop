@@ -5,6 +5,32 @@ const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
 
 export const maxDuration = 60; // Allow 60 seconds max duration
 
+// Translate raw Gemini SDK / HTTP errors into user-friendly messages
+function translateGeminiError(error) {
+  const msg = error?.message || '';
+  const status = error?.status || 0;
+
+  if (status === 429 || msg.includes('429') || /rate.?limit|quota.?exceed|too many request/i.test(msg))
+    return { code: 'RATE_LIMIT', message: 'Gemini API rate limit reached. Please wait a moment and try again.' };
+
+  if (status === 400 && /api.?key.*expir|expir.*api.?key|API_KEY_INVALID/i.test(msg))
+    return { code: 'KEY_EXPIRED', message: 'The Gemini API key has expired. Please renew it in the Vercel dashboard.' };
+
+  if (status === 403 || /permission.?denied|API_KEY_INVALID|invalid.?api.?key/i.test(msg))
+    return { code: 'AUTH_ERROR', message: 'Invalid or missing Gemini API key. Check your environment variables.' };
+
+  if (status === 503 || /overloaded|service.?unavailable|model.?not.?available/i.test(msg))
+    return { code: 'MODEL_OVERLOADED', message: 'Gemini is currently overloaded. Please try again in a few seconds.' };
+
+  if (status === 413 || /request.?too.?large|payload.?too.?large/i.test(msg))
+    return { code: 'FILE_TOO_LARGE', message: 'Image file is too large to process. Try a smaller or lower-resolution photo.' };
+
+  if (/No JSON|Malformed JSON/i.test(msg))
+    return { code: 'PARSE_ERROR', message: 'Could not extract structured data from this image. Try a clearer photo.' };
+
+  return { code: 'UNKNOWN', message: `Processing failed: ${msg || 'Unknown error'}` };
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -79,6 +105,11 @@ Rules:
 
   } catch (error) {
     console.error("Extraction error:", error);
-    return res.status(500).json({ error: error.message || "Failed to process document." });
+    const { code, message } = translateGeminiError(error);
+    const httpStatus = code === 'RATE_LIMIT' ? 429
+      : code === 'AUTH_ERROR' || code === 'KEY_EXPIRED' ? 401
+      : code === 'FILE_TOO_LARGE' ? 413
+      : 500;
+    return res.status(httpStatus).json({ error: message, code });
   }
 }

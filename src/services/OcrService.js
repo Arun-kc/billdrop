@@ -66,12 +66,16 @@ export const extractBillData = async (file) => {
         });
 
         if (!response.ok) {
-          let errorMsg = 'Failed to extract data';
+          let errorMsg = 'Failed to extract data. Please try again.';
+          let errorCode = 'UNKNOWN';
           try {
             const errorData = await response.json();
             if (errorData.error) errorMsg = errorData.error;
-          } catch (e) { }
-          throw new Error(errorMsg);
+            if (errorData.code) errorCode = errorData.code;
+          } catch (e) { /* ignore JSON parse failures */ }
+          const err = new Error(errorMsg);
+          err.code = errorCode;
+          throw err;
         }
 
         const extractedData = await response.json();
